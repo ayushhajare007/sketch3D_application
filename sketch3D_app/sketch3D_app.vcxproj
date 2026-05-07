@@ -93,6 +93,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ShapeRender.cpp" />
+    <ClCompile Include="STLread.cpp" />
+    <ClCompile Include="STLwrite.cpp" />
     <QtRcc Include="sketch3D_app.qrc" />
     <QtUic Include="sketch3D_app.ui" />
     <QtMoc Include="openGL.h" />
@@ -101,6 +103,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Shape.h" />
+    <ClInclude Include="STLread.h" />
+    <ClInclude Include="STLwrite.h" />
     <QtMoc Include="ShapeRender.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -1,5 +1,8 @@
 #include "ShapeRender.h"
 #include "openGL.h"
+#include "STLwrite.h"
+#include "STLread.h"
+#include <QDir>
 
 #include <QMatrix4x4>
 #include <QScreen>
@@ -56,15 +59,26 @@ void ShapeRender::buildVertices() {
             if (s.type == ShapeType::Rectangle) addCuboidVertices(s);
             if (s.type == ShapeType::Circle)    addSphereVertices(s);
         }
+        //else {
+        //    if (s.type == ShapeType::Square || s.type == ShapeType::Rectangle) addQuadrilateralVertices(s);
+        //    if (s.type == ShapeType::Circle)    addCircleVertices(s);
+        //}
         else {
-            if (s.type == ShapeType::Square || s.type == ShapeType::Rectangle) addQuadrilateralVertices(s);
-            if (s.type == ShapeType::Circle)    addCircleVertices(s);
+            m_vertices.insert(
+                m_vertices.end(),
+                s.mesh.begin(),
+                s.mesh.end()
+            );
         }
+
     }
 
     if (m_hasPreview) {
-        if (m_previewShape.type == ShapeType::Square || m_previewShape.type == ShapeType::Rectangle) addQuadrilateralVertices(m_previewShape);
-        if (m_previewShape.type == ShapeType::Circle) addCircleVertices(m_previewShape);
+        m_vertices.insert(
+            m_vertices.end(),
+            m_previewShape.mesh.begin(),
+            m_previewShape.mesh.end()
+        );
     }
 }
 
@@ -132,6 +146,8 @@ void ShapeRender::mousePressEvent(QMouseEvent* event) {
         if (m_selectedShape != -1) {
             Shape& s = m_shape[m_selectedShape];
             std::vector<std::pair<float, float>> corners;
+            
+            // making corner data
             if (s.type == ShapeType::Circle) {
                 corners = { {s.x + s.width, s.y}, {s.x - s.width, s.y},
                            {s.x, s.y + s.width}, {s.x, s.y - s.width} };
@@ -140,9 +156,10 @@ void ShapeRender::mousePressEvent(QMouseEvent* event) {
                 corners = { {s.x, s.y}, {s.x + s.width, s.y},
                            {s.x, s.y - s.height}, {s.x + s.width, s.y - s.height} };
             }
+
+            // which corner is selected for scaling
             for (int c = 0; c < 4; c++) {
-                float dist = sqrt((cx - corners[c].first) * (cx - corners[c].first) +
-                    (cy - corners[c].second) * (cy - corners[c].second));
+                float dist = sqrt((cx - corners[c].first) * (cx - corners[c].first) + (cy - corners[c].second) * (cy - corners[c].second));
                 if (dist < 0.05f) {
                     m_selectedCorner = c;
                     m_isDragging = true;
@@ -156,18 +173,25 @@ void ShapeRender::mousePressEvent(QMouseEvent* event) {
         // deselect previous
         if (m_selectedShape != -1) {
             m_shape[m_selectedShape].selected = false;
+
+            if (m_shape[m_selectedShape].type == ShapeType::Circle)
+                addCircleVertices(m_shape[m_selectedShape]);
+            else
+                addQuadrilateralVertices(m_shape[m_selectedShape]);
+
             m_selectedShape = -1;
         }
 
-        // which shape was clicked
+        // selection of 2d shapes. set selected value to true for only one shape of all the shapes 
         bool found = false;
         for (int i = 0; i < m_shape.size(); i++) {
             if (m_shape[i].type == ShapeType::Circle) {
-                float dist = sqrt((cx - m_shape[i].x) * (cx - m_shape[i].x) +
-                    (cy - m_shape[i].y) * (cy - m_shape[i].y));
+                float dist = sqrt((cx - m_shape[i].x) * (cx - m_shape[i].x) + (cy - m_shape[i].y) * (cy - m_shape[i].y));
                 if (dist <= m_shape[i].width) {
                     m_selectedShape = i;
                     m_shape[i].selected = true;
+                    addCircleVertices(m_shape[i]);
+                    
                     found = true;
                     break;
                 }
@@ -177,40 +201,34 @@ void ShapeRender::mousePressEvent(QMouseEvent* event) {
                     cy <= m_shape[i].y && cy >= m_shape[i].y - m_shape[i].height) {
                     m_selectedShape = i;
                     m_shape[i].selected = true;
+                    addQuadrilateralVertices(m_shape[i]);
                     found = true;
                     break;
                 }
             }
         }
         if (!found) {
-            for (int i = 0; i < m_shape.size(); i++)
+            for (int i = 0; i < m_shape.size(); i++) {
                 m_shape[i].selected = false;
+
+                if (m_shape[i].type == ShapeType::Circle)
+                    addCircleVertices(m_shape[i]);
+                else
+                    addQuadrilateralVertices(m_shape[i]);
+            }
             m_selectedShape = -1;
         }
         renderNow();
     }
-
-    // loop over vertices VERTEX SELECTION FOR SCALE LOGIC HERE
-    //for (int i = 0; i < m_vertices.size(); i++) {
-
-    //    float dist = sqrt((cx - m_vertices[i].x) * (cx - m_vertices[i].x) + (cy - m_vertices[i].y) * (cy - m_vertices[i].y));
-
-    //    // 4. if close enough
-    //    if (dist < 0.1f) {
-    //        //m_selectedVertex = i;
-    //        m_isDragging = true;
-    //    }
-    //}
-
-
 }
+
 void ShapeRender::mouseMoveEvent(QMouseEvent* event) {
     float cx = (2.0f / width()) * event->pos().x() - 1.0f;
     float cy = -(2.0f / height()) * event->pos().y() + 1.0f;
 
     if (!m_isDragging) return;
 
-    // SCALE MODE
+    // Scaling logic for 2d shapes
     if (m_state == AppState::Scale && m_selectedShape != -1) {
         Shape& s = m_shape[m_selectedShape];
         float dx = cx - m_dragStartX;
@@ -218,12 +236,14 @@ void ShapeRender::mouseMoveEvent(QMouseEvent* event) {
 
         if (s.type == ShapeType::Circle) {
             s.width += abs(dx) > abs(dy) ? dx : dy;
+            addCircleVertices(s);
         }
         else if (s.type == ShapeType::Rectangle) {
             if (m_selectedCorner == 1 || m_selectedCorner == 3) s.width += dx;
             if (m_selectedCorner == 0 || m_selectedCorner == 2) { s.x += dx; s.width -= dx; }
             if (m_selectedCorner == 2 || m_selectedCorner == 3) s.height -= dy;
             if (m_selectedCorner == 0 || m_selectedCorner == 1) { s.y += dy; s.height += dy; }
+            addQuadrilateralVertices(s); 
         }
         else if (s.type == ShapeType::Square) {
             if (m_selectedCorner == 1 || m_selectedCorner == 3) s.width += dx;
@@ -231,6 +251,7 @@ void ShapeRender::mouseMoveEvent(QMouseEvent* event) {
             if (m_selectedCorner == 2 || m_selectedCorner == 3) s.height -= dy;
             if (m_selectedCorner == 0 || m_selectedCorner == 1) { s.y += dy; s.height += dy; }
             s.height = s.width;
+            addQuadrilateralVertices(s);
         }
         m_dragStartX = cx;
         m_dragStartY = cy;
@@ -238,7 +259,7 @@ void ShapeRender::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
 
-    // DRAW MODE
+    // Draw 2d shapes
     Shape s;
     if (m_state == AppState::DrawSquare) {
         s.type = ShapeType::Square;
@@ -264,15 +285,60 @@ void ShapeRender::mouseMoveEvent(QMouseEvent* event) {
 
     s.selected = false;
     s.is3D = false;
+
+    if (s.type == ShapeType::Circle)
+        addCircleVertices(s);
+    else
+        addQuadrilateralVertices(s);
+
     m_previewShape = s;
     m_hasPreview = true;
     renderNow();
 }
 
 void ShapeRender::mouseReleaseEvent(QMouseEvent* event) {
-    if(m_hasPreview){
-        m_shape.push_back(m_previewShape);
+    STLwrite writer;
+
+    if (m_state == AppState::Scale && m_selectedShape != -1) {
+        Shape& s = m_shape[m_selectedShape];
+        if (s.fileName.empty()) {
+            // first time → create file
+            if (s.type == ShapeType::Circle)
+                s.fileName = writer.writeCircle(s);
+            else
+                s.fileName = writer.writeQuad(s);
+        }
+        else {
+            // already has file → overwrite
+            if (s.type == ShapeType::Circle)
+                writer.writeCircle(s, s.fileName);
+            else
+                writer.writeQuad(s, s.fileName);
+        }
     }
+
+    if(m_hasPreview){
+
+        Shape newShape = m_previewShape;
+        // write stl file for 2d shapes
+        if (newShape.type == ShapeType::Square ||
+            newShape.type == ShapeType::Rectangle) {
+            newShape.fileName = writer.writeQuad(newShape);
+        }
+        else if (m_previewShape.type == ShapeType::Circle) {
+            newShape.fileName = writer.writeCircle(newShape);
+        }
+
+        // reading stl file is retriving the vertex data
+        //newShape.mesh = STLread::load(newShape.fileName);
+        if (newShape.type == ShapeType::Circle)
+            addCircleVertices(newShape);
+        else
+            addQuadrilateralVertices(newShape);
+
+        m_shape.push_back(newShape);
+    }
+
     m_isDragging = false;
     m_hasPreview = false;
     m_selectedCorner = -1;
@@ -303,7 +369,9 @@ void ShapeRender::setScale() {
     emit instructionChanged("  Scale: Click shape to select, then drag corners");
 }
 
-void ShapeRender::addQuadrilateralVertices(const Shape& s) {
+void ShapeRender::addQuadrilateralVertices(Shape& s) {
+    s.mesh.clear();
+    
     float x = s.x;
     float y = s.y;
     float w = s.width;
@@ -314,16 +382,18 @@ void ShapeRender::addQuadrilateralVertices(const Shape& s) {
     float b = s.selected ? 1.0f : 0.0f;
 
     // triangle 1
-    m_vertices.push_back({ x,   y,   0, r, g, b });
-    m_vertices.push_back({ x + w, y,   0, r, g, b });
-    m_vertices.push_back({ x,   y - h, 0, r, g, b });
+    s.mesh.push_back({ x, y, 0, r, g, b });
+    s.mesh.push_back({ x + w, y, 0, r, g, b });
+    s.mesh.push_back({ x, y - h, 0, r, g, b });
 
     // triangle 2
-    m_vertices.push_back({ x + w, y - h, 0, r, g, b });
-    m_vertices.push_back({ x + w, y,   0, r, g, b });
-    m_vertices.push_back({ x,   y - h, 0, r, g, b });
+    s.mesh.push_back({ x + w, y - h, 0, r, g, b });
+    s.mesh.push_back({ x + w, y, 0, r, g, b });
+    s.mesh.push_back({ x, y - h, 0, r, g, b });
 }
-void ShapeRender::addCircleVertices(const Shape& s) {
+void ShapeRender::addCircleVertices(Shape& s) {
+    s.mesh.clear();
+    
     float cx = s.x;      // centre x
     float cy = s.y;      // centre y
     float ra = s.width;   // radius
@@ -339,13 +409,13 @@ void ShapeRender::addCircleVertices(const Shape& s) {
         float a2 = (i + 1) * step;
 
         // vertex 1: centre
-        m_vertices.push_back({ cx, cy, 0, r, g, b });
+        s.mesh.push_back({ cx, cy, 0, r, g, b });
 
         // vertex 2: edge at angle a1
-        m_vertices.push_back({cx + ra * cos(a1), cy + ra * sin(a1), 0, r,g,b});
+        s.mesh.push_back({cx + ra * cos(a1), cy + ra * sin(a1), 0, r,g,b});
 
         // vertex 3: edge at angle a2
-        m_vertices.push_back({cx + ra * cos(a2),cy + ra * sin(a2), 0, r,g,b});
+        s.mesh.push_back({cx + ra * cos(a2),cy + ra * sin(a2), 0, r,g,b});
     }
 }
 
@@ -355,9 +425,40 @@ void ShapeRender::convertTo3D() {
         emit instructionChanged("  Convert to 3D: Select a shape first using Scale mode!");
         return;
     }
-    m_shape[m_selectedShape].is3D = true;
+
+    Shape& s = m_shape[m_selectedShape];
+    s.is3D = true;
+    
+
+    STLwrite writer;
+    if (s.fileName.find("_3D") == std::string::npos) {
+        std::string oldFile = s.fileName;
+        std::string newName = s.fileName;
+
+        size_t pos = newName.find(".stl");
+        if (pos != std::string::npos)
+            newName.insert(pos, "_3D");
+        else
+            newName += "_3D.stl";
+
+        std::remove(oldFile.c_str());
+        
+        s.fileName = newName;
+    }
+    
+    if (s.type == ShapeType::Square) {
+        writer.writeCube(s, s.fileName);
+    }
+    else if (s.type == ShapeType::Rectangle) {
+        writer.writeCuboid(s, s.fileName);
+    }
+    else if (s.type == ShapeType::Circle) {
+        writer.writeSphere(s, s.fileName);
+    }
+
     m_is3D = true;
     setAnimating(true);
+
     emit instructionChanged("  Shape converted to 3D!");
     renderNow();
 }
@@ -450,8 +551,21 @@ void ShapeRender::addSphereVertices(const Shape& s) {
     }
 }
 
+void ShapeRender::loadSTLFiles()
+{
+    QDir dir(".");
+    QStringList files = dir.entryList(QStringList() << "*.stl", QDir::Files);
 
+    for (const QString& file : files) {
 
+        Shape s;
+        s.fileName = file.toStdString();
+        s.mesh = STLread::load(s.fileName);
 
+        s.selected = false;
+        s.is3D = false;
 
-
+        m_shape.push_back(s);
+    }
+    renderNow();
+}

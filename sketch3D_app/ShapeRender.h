@@ -21,8 +21,8 @@ class ShapeRender : public openGLWindow
         void mouseReleaseEvent(QMouseEvent* event) override;
         void buildVertices();
 
-        void addQuadrilateralVertices(const Shape& s);
-        void addCircleVertices(const Shape& s);
+        void addQuadrilateralVertices(Shape& s);
+        void addCircleVertices(Shape& s);
 
         void addCubeVertices(const Shape& s);
         void addCuboidVertices(const Shape& s);
@@ -35,6 +35,7 @@ class ShapeRender : public openGLWindow
         void setScale();
         void toggleView3D();
         void convertTo3D();
+        void loadSTLFiles();
 
     private:
         GLint m_matrixUniform = 0;
@@ -47,16 +48,16 @@ class ShapeRender : public openGLWindow
         
         bool m_is3D = false;
         
-        float m_currentX = 0.0f;
-        float m_currentY = 0.0f;
-        
-        
-        AppState m_state = AppState::DrawSquare;
-        int m_selectedShape = -1;
-        int m_selectedCorner = -1;
-
         float m_dragStartX = 0.0f;
         float m_dragStartY = 0.0f;
+
+        float m_currentX = 0.0f;
+        float m_currentY = 0.0f;
+                
+        AppState m_state = AppState::DrawSquare;
+
+        int m_selectedShape = -1;
+        int m_selectedCorner = -1;
 
         Shape m_previewShape;
         bool m_hasPreview = false;

@@ -29,6 +29,7 @@ int main(int argc, char *argv[])
     QAction* view3D = toolbar->addAction("3D View");
     QAction* scale = toolbar->addAction("Scale");
     QAction* convert3D = toolbar->addAction("Convert to 3D");
+    QAction* loadSTL = toolbar->addAction("loadSTL");
 
     QLabel* instructions = new QLabel("  Select a shape button to start drawing");
     toolbar->addSeparator();
@@ -40,6 +41,7 @@ int main(int argc, char *argv[])
     QObject::connect(view3D, &QAction::triggered, window, &ShapeRender::toggleView3D);
     QObject::connect(scale, &QAction::triggered, window, &ShapeRender::setScale);
     QObject::connect(convert3D, &QAction::triggered, window, &ShapeRender::convertTo3D);
+    QObject::connect(loadSTL, &QAction::triggered, window, &ShapeRender::loadSTLFiles);
     QObject::connect(window, &ShapeRender::instructionChanged, instructions, &QLabel::setText);
 
     mainWindow.resize(800, 800);
